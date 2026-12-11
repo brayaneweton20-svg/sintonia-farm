@@ -1,0 +1,268 @@
+script.lua. -- Sintonia RP — Auto-Farm (doce + roubo) — Loader UI
+-- Hospede este arquivo e carregue via loadstring.
+
+local Players = game:GetService("Players")
+local LP = Players.LocalPlayer
+local VIM = game:GetService("VirtualInputManager")
+local UIS = game:GetService("UserInputService")
+
+local CONFIG = {
+    AlvosRoubo = {"banco", "joalheria", "loja", "bank", "jewel", "store", "shop", "cassino", "mercado"},
+    AlvosDoce = {"doce", "candy", "sweet", "doces", "chocolate"},
+    CooldownRoubo = 4,
+    CooldownDoce = 2,
+    CooldownJitter = 1.5,
+    PausaLongaCada = 15,
+    PausaLongaMin = 6,
+    PausaLongaMax = 14,
+    AntiAFK = true,
+}
+
+local ativo = false
+local acoesFeitas = 0
+local logLinhas = {}
+
+local function rand(min, max) return min + math.random() * (max - min) end
+local function cooldown(base) return base + rand(-CONFIG.CooldownJitter, CONFIG.CooldownJitter) end
+
+local function criarUI()
+    local gui = Instance.new("ScreenGui")
+    gui.Name = "SintoniaFarmUI"
+    gui.ResetOnSpawn = false
+    gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    gui.Parent = game:GetService("CoreGui")
+
+    local frame = Instance.new("Frame")
+    frame.Size = UDim2.new(0, 320, 0, 260)
+    frame.Position = UDim2.new(0.5, -160, 0.5, -130)
+    frame.BackgroundColor3 = Color3.fromRGB(18, 18, 24)
+    frame.BorderSizePixel = 0
+    frame.Active = true
+    frame.Draggable = true
+    frame.Parent = gui
+
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 10)
+    corner.Parent = frame
+
+    local stroke = Instance.new("UIStroke")
+    stroke.Color = Color3.fromRGB(60, 60, 80)
+    stroke.Thickness = 1
+    stroke.Parent = frame
+
+    local titulo = Instance.new("TextLabel")
+    titulo.Size = UDim2.new(1, 0, 0, 34)
+    titulo.BackgroundColor3 = Color3.fromRGB(28, 28, 38)
+    titulo.BorderSizePixel = 0
+    titulo.Text = "  Sintonia Farm"
+    titulo.TextColor3 = Color3.fromRGB(220, 220, 235)
+    titulo.TextSize = 15
+    titulo.Font = Enum.Font.GothamBold
+    titulo.TextXAlignment = Enum.TextXAlignment.Left
+    titulo.Parent = frame
+    local tc = Instance.new("UICorner")
+    tc.CornerRadius = UDim.new(0, 10)
+    tc.Parent = titulo
+
+    local botao = Instance.new("TextButton")
+    botao.Name = "Toggle"
+    botao.Size = UDim2.new(1, -24, 0, 40)
+    botao.Position = UDim2.new(0, 12, 0, 48)
+    botao.BackgroundColor3 = Color3.fromRGB(50, 50, 65)
+    botao.Text = "ATIVAR FARM"
+    botao.TextColor3 = Color3.fromRGB(230, 230, 240)
+    botao.TextSize = 14
+    botao.Font = Enum.Font.GothamBold
+    botao.BorderSizePixel = 0
+    botao.Parent = frame
+    local bc = Instance.new("UICorner")
+    bc.CornerRadius = UDim.new(0, 6)
+    bc.Parent = botao
+
+    local status = Instance.new("TextLabel")
+    status.Size = UDim2.new(1, -24, 0, 24)
+    status.Position = UDim2.new(0, 12, 0, 96)
+    status.BackgroundTransparency = 1
+    status.Text = "Status: Inativo"
+    status.TextColor3 = Color3.fromRGB(150, 150, 170)
+    status.TextSize = 12
+    status.Font = Enum.Font.Gotham
+    status.TextXAlignment = Enum.TextXAlignment.Left
+    status.Parent = frame
+
+    local contador = Instance.new("TextLabel")
+    contador.Size = UDim2.new(1, -24, 0, 20)
+    contador.Position = UDim2.new(0, 12, 0, 120)
+    contador.BackgroundTransparency = 1
+    contador.Text = "Ações: 0"
+    contador.TextColor3 = Color3.fromRGB(150, 150, 170)
+    contador.TextSize = 12
+    contador.Font = Enum.Font.Gotham
+    contador.TextXAlignment = Enum.TextXAlignment.Left
+    contador.Parent = frame
+
+    local logFrame = Instance.new("Frame")
+    logFrame.Size = UDim2.new(1, -24, 0, 90)
+    logFrame.Position = UDim2.new(0, 12, 0, 148)
+    logFrame.BackgroundColor3 = Color3.fromRGB(12, 12, 18)
+    logFrame.BorderSizePixel = 0
+    logFrame.Parent = frame
+    local lc = Instance.new("UICorner")
+    lc.CornerRadius = UDim.new(0, 6)
+    lc.Parent = logFrame
+
+    local logText = Instance.new("TextLabel")
+    logText.Size = UDim2.new(1, -12, 1, -8)
+    logText.Position = UDim2.new(0, 6, 0, 4)
+    logText.BackgroundTransparency = 1
+    logText.Text = ""
+    logText.TextColor3 = Color3.fromRGB(180, 200, 180)
+    logText.TextSize = 11
+    logText.Font = Enum.Font.Code
+    logText.TextXAlignment = Enum.TextXAlignment.Left
+    logText.TextYAlignment = Enum.TextYAlignment.Top
+    logText.TextWrapped = true
+    logText.Parent = logFrame
+
+    return {gui = gui, botao = botao, status = status, contador = contador, logText = logText}
+end
+
+local ui = criarUI()
+
+local function log(msg)
+    table.insert(logLinhas, 1, msg)
+    if #logLinhas > 5 then table.remove(logLinhas) end
+    if ui and ui.logText then ui.logText.Text = table.concat(logLinhas, "\n") end
+    print("[Farm] " .. msg)
+end
+
+local function contemAlgum(str, lista)
+    str = str:lower()
+    for _, t in ipairs(lista) do
+        if str:find(t) then return true end
+    end
+    return false
+end
+
+local function acharRemotes(listaAlvos)
+    local remotes = {}
+    for _, v in pairs(game:GetDescendants()) do
+        if v:IsA("RemoteEvent") or v:IsA("RemoteFunction") then
+            if contemAlgum(v.Name, listaAlvos) then table.insert(remotes, v) end
+        end
+    end
+    return remotes
+end
+
+local function acharPrompts(listaAlvos)
+    local prompts = {}
+    for _, v in pairs(workspace:GetDescendants()) do
+        if v:IsA("ProximityPrompt") and v.Enabled then
+            local txt = v.ObjectText .. " " .. v.ActionText .. " " .. v.Parent.Name
+            if contemAlgum(txt, listaAlvos) then table.insert(prompts, v) end
+        end
+    end
+    return prompts
+end
+
+local function tentarRemote(remotes)
+    for _, r in ipairs(remotes) do
+        local ok = pcall(function()
+            if r:IsA("RemoteEvent") then r:FireServer() else r:InvokeServer() end
+        end)
+        if ok then log("Remote: " .. r.Name); return true end
+    end
+    return false
+end
+
+local function tentarPrompt(prompts)
+    local hrp = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+    if not hrp then return false end
+    for _, p in ipairs(prompts) do
+        local base = p.Parent
+        if base then
+            local pos = base:IsA("BasePart") and base.Position or base:GetPivot().Position
+            if (hrp.Position - pos).Magnitude <= (p.MaxActivationDistance or 10) then
+                p:InputHoldBegin()
+                task.wait(p.HoldDuration or 0.3)
+                p:InputHoldEnd()
+                log("Prompt: " .. base.Name)
+                return true
+            end
+        end
+    end
+    return false
+end
+
+local function executarCategoria(alvos, cdBase)
+    local remotes = acharRemotes(alvos)
+    if #remotes > 0 and tentarRemote(remotes) then
+        acoesFeitas = acoesFeitas + 1
+        return cooldown(cdBase)
+    end
+    local prompts = acharPrompts(alvos)
+    if #prompts > 0 and tentarPrompt(prompts) then
+        acoesFeitas = acoesFeitas + 1
+        return cooldown(cdBase)
+    end
+    return 1
+end
+
+local function atualizarUI()
+    if ui and ui.contador then ui.contador.Text = "Ações: " .. acoesFeitas end
+end
+
+local function loop()
+    while ativo do
+        local espera = executarCategoria(CONFIG.AlvosRoubo, CONFIG.CooldownRoubo)
+        if ativo then
+            local eD = executarCategoria(CONFIG.AlvosDoce, CONFIG.CooldownDoce)
+            espera = math.min(espera, eD)
+        end
+        atualizarUI()
+        if acoesFeitas > 0 and acoesFeitas % CONFIG.PausaLongaCada == 0 then
+            local p = rand(CONFIG.PausaLongaMin, CONFIG.PausaLongaMax)
+            log(string.format("Pausa (%.1fs)", p))
+            task.wait(p)
+        else
+            task.wait(espera)
+        end
+    end
+end
+
+if CONFIG.AntiAFK then
+    LP.Idled:Connect(function()
+        VIM:SendKeyEvent(true, Enum.KeyCode.Space, false, game)
+        task.wait(0.1)
+        VIM:SendKeyEvent(false, Enum.KeyCode.Space, false, game)
+    end)
+end
+
+if ui and ui.botao then
+    ui.botao.MouseButton1Click:Connect(function()
+        ativo = not ativo
+        if ativo then
+            ui.botao.Text = "DESATIVAR FARM"
+            ui.botao.BackgroundColor3 = Color3.fromRGB(40, 90, 60)
+            ui.status.Text = "Status: Ativo"
+            ui.status.TextColor3 = Color3.fromRGB(90, 220, 140)
+            log("Farm iniciado.")
+            task.spawn(loop)
+        else
+            ui.botao.Text = "ATIVAR FARM"
+            ui.botao.BackgroundColor3 = Color3.fromRGB(50, 50, 65)
+            ui.status.Text = "Status: Inativo"
+            ui.status.TextColor3 = Color3.fromRGB(150, 150, 170)
+            log("Farm parado.")
+        end
+    end)
+end
+
+UIS.InputBegan:Connect(function(input, gp)
+    if gp then return end
+    if input.KeyCode == Enum.KeyCode.F and ui and ui.botao then
+        ui.botao:Fire("MouseButton1Click")
+    end
+end)
+
+log("Loader carregado. Botão ou F.")
